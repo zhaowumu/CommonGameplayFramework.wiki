@@ -1,1 +1,8 @@
-### Welcome to the TaoGamePluginDoc wiki!
+# Modular来隔离引擎和项目层
+
+
+这个Plugin其实没有任何实质的内容
+
+就是对所有涉及到的引擎原有模块做出继承
+
+也就是充当了项目和引擎之间的缓冲带。
