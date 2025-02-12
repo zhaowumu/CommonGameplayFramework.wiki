@@ -24,10 +24,11 @@ FAsyncMixin 的主要作用是管理异步加载请求，确保这些请求按�
 
 取消加载：如果你需要取消所有正在进行的加载请求，可以调用 CancelAsyncLoading 方法。
 
-***
+```
 class MyClass : public UObject, public FAsyncMixin
 {
-public:
+
+    public:
     void LoadResources()
     {
         // 取消之前的加载请求
@@ -52,8 +53,7 @@ protected:
         // 所有资源加载完成后的处理
     }
 };
-
-***
+```
 5. 内部实现
 FLoadingState：FAsyncMixin 内部使用 FLoadingState 类来管理异步加载的状态。FLoadingState 是一个共享的、动态创建的对象，它负责存储所有的加载请求和回调函数。FAsyncMixin 本身不持有任何内存，所有的状态都存储在 FLoadingState 中。
 
