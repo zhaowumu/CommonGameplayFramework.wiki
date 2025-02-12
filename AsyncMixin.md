@@ -25,7 +25,7 @@ FAsyncMixin 的主要作用是管理异步加载请求，确保这些请求按�
 取消加载：如果你需要取消所有正在进行的加载请求，可以调用 CancelAsyncLoading 方法。
 
 ***
-`class MyClass : public UObject, public FAsyncMixin
+class MyClass : public UObject, public FAsyncMixin
 {
 public:
     void LoadResources()
@@ -51,7 +51,7 @@ protected:
     {
         // 所有资源加载完成后的处理
     }
-};`
+};
 
 ***
 5. 内部实现
