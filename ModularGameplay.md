@@ -29,3 +29,5 @@ PlayerState Pawn GameState Controller
 管理数据，包含两部分：
 * 一是记录actor对应的组件
 * 二是记录actor绑定了哪些委托
+
+记录了数据，自然实现的逻辑也和数据相关，也是两部分，一是自动给actor添加注册好的组件，二是触发actor绑定的委托。使用时会结合其他系统，在下边会提到。
