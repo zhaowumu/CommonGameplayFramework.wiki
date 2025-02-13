@@ -3,9 +3,11 @@
 * [CommonLoadingScreen](CommonLoadingScreen)
 * [AsyncMixin](AsyncMixin)
 
-####参考文献
+##### 参考文献
 * [ModularGameplay官方文档](https://dev.epicgames.com/documentation/zh-cn/unreal-engine/game-features-and-modular-gameplay-in-unreal-engine)
-
+* [GAS文档](https://github.com/tranek/GASDocumentation)
+##### 相关工程
+* [Chronicler Software Modular工程](https://github.com/chronicler-software)
 
 ModularGameplay中的Gameplay说明该插件是为游戏玩法设计的，Modular是希望玩法可以模块化设计，像乐高一样通过一些模块的组合实现不同玩法。ModularGameplay为模块化玩法提供了底层的支持。
 
