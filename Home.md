@@ -13,6 +13,7 @@ ModularGameplay中的Gameplay说明该插件是为游戏玩法设计的，Modula
 > 必须强调的是，ModularGameplay只是模块化玩法中的一环，必须与GameFeatures, Experience等配合使用。
 
 Components初始化时序问题，最经典的例子就是客户端同步创建Character初始化的问题，要知道Character身上的Components调用BeginPlay时PlayerState以及其他Components并不一定准备好了，Components在调用BeginPlay时可能Controller中的PlayerState为空，或者PlayerState的Owner还没设置为Controller等等，这跟Actors属性同步的机制有关。
+![acc2d9bd06a7ff0e74a677d6690c013f_v2-239342d29c4e74b4a3c2fd77445dbe27_1440w](https://github.com/user-attachments/assets/f485f604-e8b1-4e40-9f1a-a353255038c9)
 
 有一种做法是在Tick中一直轮询是否数据已经准备好了，还有一种做法是所有相关的地方都去check，比如OnRep_PlayerState时check。
 
