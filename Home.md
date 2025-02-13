@@ -52,4 +52,44 @@ ActorClass配置了一个Class信息ClassInfoA，AddComponents主要做了两件
 我们以上面的客户端Character初始化举例，Character有三个组件A，B，C, B在初始化时依赖PlayerController和GameState数据，B拿到这些数据后会初始化自身的一些数据，C的初始化依赖于B的数据，而且Character需要一个时机就是所有的Components都初始化完成了，Character给这个时机命名为CharacterReady, 这个时机可以执行很多Gameplay相关的逻辑，根据之前的分析Character::BeginPlay显然不满足。使用Initialization States的步骤[官方文档](https://dev.epicgames.com/documentation/zh-cn/unreal-engine/game-framework-component-manager-in-unreal-engine)已经写的很细了，我再写只不过也是重复一遍，不过流程图可以画一下：
 ![118e268a99846248932e582ac8a41000_v2-9c3f6cbdebc0da571f62721ba5759133_1440w](https://github.com/user-attachments/assets/3963485c-e3b7-4fd7-bdf5-9b9503c516a7)
 
+**ModularGameplayActors**
 
+**所有希望能够有动态响应GameFeatureAction能力(比如AddComponents, AddAbilities等等)的Actors都应该继承ModularGameplayActors。**
+
+以常见的PlayerController和Character为例，开发者肯定希望能够动态地给PlayerController和Character添加各种组件或者Abilities，那么在类定义时应该：
+```
+class LYRAGAME_API ALyraCharacter : public AModularCharacter, ...
+{}
+
+class COMMONGAME_API ACommonPlayerController : public AModularPlayerController
+{}
+```
+一旦继承了ModularGameplayActors中的Actors,无论任何时机(Actors没有创建，Actors已经执行过BeginPlay, Actors正在初始化等等)都可以动态地给这些Actors执行各种GameFeatureActions。
+
+ModularGameplayActors提供了AModularController, AModularCharacter, AModularGameModeBase, AModularGameState, AModularPawn, AModularPlayerController和AModularPlayerState，
+
+**虽然ModularGameplayActors目前没有纳入到引擎代码中去，但如果想要使用ModularGameplay功能，ModularGameplayActors几乎是必需的。**
+
+ModularGameplayActors中的Actors是如何实现的呢？我们以AModularCharacter举例：
+```cpp
+void AModularCharacter::PreInitializeComponents()
+{
+    Super::PreInitializeComponents();
+
+    UGameFrameworkComponentManager::AddGameFrameworkComponentReceiver(this);
+}
+
+void AModularCharacter::BeginPlay()
+{
+    UGameFrameworkComponentManager::SendGameFrameworkComponentExtensionEvent(this, UGameFrameworkComponentManager::NAME_GameActorReady);
+
+    Super::BeginPlay();
+}
+
+void AModularCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    UGameFrameworkComponentManager::RemoveGameFrameworkComponentReceiver(this);
+
+    Super::EndPlay(EndPlayReason);
+}
+```
