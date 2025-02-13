@@ -1,3 +1,4 @@
+# UGameFrameworkComponent
 我们看到了epic分别对常用的几个类添加了一个新的Component
 
 组件基类UGameFrameworkComponent，继承UActorComponent。可以看到基类并没有提供多少方法，只是几个简单的get接口，加上迭代器支持。
@@ -18,3 +19,13 @@ PlayerState Pawn GameState Controller
 
 结果是没啥特别，就给了三个函数
 ![image](https://github.com/user-attachments/assets/44a67f78-e1dd-4a71-a7d5-fa4e986c4aef)
+
+# UGameFrameworkComponentManager
+
+继承自USubsystem的子类UGameInstanceSubsystem。
+
+两个主要功能，一是管理数据，二是提供接口，由外部调用，起逻辑解耦的作用。
+
+管理数据，包含两部分：
+* 一是记录actor对应的组件
+* 二是记录actor绑定了哪些委托
