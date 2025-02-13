@@ -6,7 +6,8 @@
 ##### 参考文献
 * [ModularGameplay官方文档](https://dev.epicgames.com/documentation/zh-cn/unreal-engine/game-features-and-modular-gameplay-in-unreal-engine)
 * [GAS文档](https://github.com/tranek/GASDocumentation)
-* [GameFeatures架构](https://zhuanlan.zhihu.com/p/467236675)
+* [《InsideUE5》GameFeatures架构（一）发展由来](https://zhuanlan.zhihu.com/p/467236675)
+* [《InsideUE5》GameFeatures架构（二）基础用法](https://zhuanlan.zhihu.com/p/470184973)
 ##### 相关工程
 * [Chronicler Software Modular工程](https://github.com/chronicler-software)
 
