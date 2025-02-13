@@ -145,3 +145,23 @@ GameFeatureAction收到Event时需要自行处理逻辑，比如添加Abilities�
 ExtensionHandlerSystem本质上处理的还是时机问题：**GameFeatureAction执行时Actors初始化完成了怎么办？后面新生成的Actors Ready了怎么办？**
 
 如果NAME_ExtensionAdded和NAME_ReceiverAdded都不能满足所需，可以自定义一些Event比如NAME_BindInputsNow来满足特殊的需求，NAME_ExtensionAdded仅仅意味着调用这个Action时刚好有些Actors初始化完毕了而已，这些信息并不代表你接下来要执行的逻辑一定能成功。
+```cpp
+void UGameFeatureAction_AddInputBinding::HandlePawnExtension(AActor* Actor, FName EventName, FGameFeatureStateChangeContext ChangeContext)
+{
+    APawn* AsPawn = CastChecked<APawn>(Actor);
+    FPerContextData& ActiveData = ContextData.FindOrAdd(ChangeContext);
+
+    if ((EventName == UGameFrameworkComponentManager::NAME_ExtensionRemoved) || (EventName == UGameFrameworkComponentManager::NAME_ReceiverRemoved))
+    {
+        RemoveInputMapping(AsPawn, ActiveData);
+    }
+    else if ((EventName == UGameFrameworkComponentManager::NAME_ExtensionAdded) || (EventName == ULyraHeroComponent::NAME_BindInputsNow))
+    {
+        AddInputMappingForPlayer(AsPawn, ActiveData);
+    }
+}
+```
+
+因此在AddInputMappingForPlayer内部逻辑一定要判断IsReadyToBindInputs，有可能出现NAME_ExtensionAdded而AddInputMappingForPlayer调用失败的情况，因此有必要添加一个自定义时间NAME_BindInputsNow表示Input相关的初始化设置已经Ready了，现在可以执行GameFeatureAction_AddInputBinding的修改了。
+
+> HandlePawnExtension在处理逻辑代码时响应函数要满足两点：判断是否已经调用过，如果调用过则return,比如UGameFeatureAction_AddAbilities::AddActorAbilities中的ActiveData.ActiveExtensions.Find判断；还有就是调用时不一定会成功，要做好很细的判断比如通过NAME_ExtensionAdded进入逻辑但是IsReadyToBindInputs返回false
