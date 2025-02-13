@@ -36,3 +36,20 @@ ActorClass配置了一个Class信息ClassInfoA，AddComponents主要做了两件
 当然UE5还自带了另外一些好用的GameFeatureActions, 比如AddCheats, AddWPContent等等，另外也可以写一些自定义的GameFeatureActions，比如Lyra中的AddWidget，AddAbilities等。
 
 当该GameFeature不再激活时，会将本GameFeature动态添加的所有组件移除掉。
+
+**GameFrameworkComponent**
+
+上面已经提到了动态添加Components的能力，那么添加的这些Components选用什么基类呢？ModularGameplay同样贴心的提供了好用的GameFrameworkComponent系列Components, 这些Components提供了很多好用的帮助函数，比如GetGameInstance, GetGameState等等，而且可以跟ModularGameplayActors中的Actors有很多的互动，比如AModularGameState在HandleMatchHasStarted函数会尝试获取身上所有的UGameStateComponent并调用其HandleMatchHasStarted函数。GameFrameworkComponent提供了这些即插即用的Components：
+
+* ControllerComponent: 用于添加到Controller上的组件
+* GameStateComponent: 用于添加到GameState上的组件
+* PawnComponent: 用于添加到Pawn上的组件
+* PlayerStateComponent: 用于添加到PlayerState上的组件
+* ModularGameplayActors和GameFrameworkComponent搭配使用效果最佳。
+
+**Initialization States**
+
+我们以上面的客户端Character初始化举例，Character有三个组件A，B，C, B在初始化时依赖PlayerController和GameState数据，B拿到这些数据后会初始化自身的一些数据，C的初始化依赖于B的数据，而且Character需要一个时机就是所有的Components都初始化完成了，Character给这个时机命名为CharacterReady, 这个时机可以执行很多Gameplay相关的逻辑，根据之前的分析Character::BeginPlay显然不满足。使用Initialization States的步骤[官方文档](https:://dev.epicgames.com/documentation/zh-cn/unreal-engine/game-framework-component-manager-in-unreal-engine)已经写的很细了，我再写只不过也是重复一遍，不过流程图可以画一下：
+![118e268a99846248932e582ac8a41000_v2-9c3f6cbdebc0da571f62721ba5759133_1440w](https://github.com/user-attachments/assets/3963485c-e3b7-4fd7-bdf5-9b9503c516a7)
+
+
