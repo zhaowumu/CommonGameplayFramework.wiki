@@ -152,12 +152,27 @@ void UGameFeaturesSubsystem::LoadBuiltInGameFeaturePlugin(const TSharedRef<IPlug
 
 
 ### GameFeature的4个状态
+
+对每一个GF而言，我们在使用的过程中，能够使用到的GF状态就4个：Installed、Registered、Loaded、Active。这4个状态之间可以双向转换以进行加载卸载。
+
+![62038fc568010292a4c98bee9fb16312_v2-baf0127492ec48264f1270a7b967885b_1440w](https://github.com/user-attachments/assets/6ff78b24-b7a4-4f21-9a8d-9e16d2e12ceb)
+
 State|说明
 ---|:--:
 Installed|插件在本地存储中（即在硬盘驱动器上），但他尚未注册、加载、激活（在Content中不显示）
 Registered|插件中的资产为已知，但尚未被加载，除了处于发现的原因之外（它尚未对游戏产生影响）
 Loaded|插件被加载到内存中，并在某些游戏系统中注册，但尚未激活，不影响Gameplay
 Active|插件已加载并完全激活，正在对游戏产生影响
+
+继续谈到状态之间的转换，也要注意GF状态的切换流程是一条双向的流水线，可以往加载激活的方向前进，在下图上是用黑色的箭头来表示；也可以往失效卸载的方向走，图上是红色的线表示。而箭头上的文字其实就是一个个GFS类里已经提供的GF加载卸载API。 双向箭头中间的圆角矩形表示的是状态，绿色的状态是我们能看见的，但其实内部还有挺多过渡状态的。过渡状态的概念后面也会解释。值得注意的是，UE5预览版增加了一个Terminal状态可以把整个插件的内存状态释放掉。
+
+![6aae08ae7fa29f6c4cc00f227a16e2fb_v2-d67731c19467330cff71f51e2698705c_1440w](https://github.com/user-attachments/assets/259e7df3-ceee-4c70-85f1-74752f44939f)
+
+##### 状态监听
+为了扩展需要，GFS还提供了状态监听的回调对象，方便我们扩展需要。用法也很简单，自定义一个类继承自UGameFeatureStateChangeObserver，然后重载那4个方法，之后把这个对象通过AddObserver注册给GFS就可以了，就是一个很简单的观察者模式。
+
+![df0f042b727047d8ea9305302c5dee07_v2-b2c2d9d4744ce09ede538735d0cfa6e6_1440w](https://github.com/user-attachments/assets/f7bf0a0c-b634-41dd-b199-2fb98f203591)
+
 
 * GF激活的时候，会执行Action::OnGameFeatureActivating()；
 * GF取消激活的时候，执行Action:: OnGameFeatureDeactivating()。
