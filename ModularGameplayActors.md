@@ -5,6 +5,8 @@
 目的是让任意一方的改动都不至于影响另外一方，既带来项目的自由度，又能便捷的做引擎维护和升级。
 提供了一些供项目继承的基类。
 
+在编写这些C++ Actor的时候，每个新的Actor类，都得在BeginPlay和EndPlay调用AddReceiver和RemoveReceiver，还是挺麻烦的。
+
 定义在ModularGameplayActors文件夹内。子类比较多，分别对应gameplay中的各个类型。实现的逻辑不多，主要有几个函数，<br>
 通过**UGameFrameworkComponentManager**添加、释放组件，以及触发指定事件。
 
