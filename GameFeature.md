@@ -178,3 +178,89 @@ Active|插件已加载并完全激活，正在对游戏产生影响
 * GF取消激活的时候，执行Action:: OnGameFeatureDeactivating()。
 
 因此一个GFA典型的动作发生在OnGameFeatureActivating和OnGameFeatureDeactivating这两个回调上，正如BeginPlay和EndPlay相对于Actor的作用一样。
+
+### AddComponents GFA
+在日常的GF使用中，其中最频繁使用的一个GFA就是UGameFeatureAction_AddComponents
+
+**应用方式**
+整体的应用方式其实也挺简单明了，Game Feature里的AddComponents Action，给CoreGame里的Actor添加组件。值得注意的是，多个不同GameFeature可以一起发挥作用，给CoreGame里的同一个Actor添加组件。因此也得注意一下，有可能不同的Component被添加到同一个Actor身上后在逻辑上会起冲突。所以在设计实现Component的时候，要注意尽量把组件的逻辑拆分设计的独立一点，不要依赖别的组件，也不要去给别的组件捣乱，不要用某些黑科技修改Actor的默认行为。
+
+![5204cc229873e94b638fb13b6cfcb4a4_v2-f8ca8a7cd3ba72ae752c45eaf16ffc63_1440w](https://github.com/user-attachments/assets/6032f0fb-367a-4135-8adb-36f1862d4c6f)
+
+**AddComponents作用机制**
+现在来详细说一下AddComponents的作用机制，这些都是在ModularGameplay模块中UGameFrameworkComponentManager来实现的，我们注意到它是从GameInstanceSubsystem继承下来的，因此它是只能在游戏内运行时使用的。GFCM内部的实现还是蛮复杂和精巧的，可以做到在一个GF激活后，会把激活前已经存在场景中Actor，还有激活后新生成的Actor，都会被正确的添加上Component。
+
+![8b301edb58666907851c4d80b7f04aa2_v2-5bf901eb977a93def1f04c75c5b2623b_1440w](https://github.com/user-attachments/assets/509e8fc6-08fc-48eb-87ee-f867b6ccde4d)
+
+这个顺序无关的逻辑是怎么做到的呢？关键的逻辑分为两大部分:
+
+前文反复提过只有那些调用了AddReceiver的Actor才可以正常的被AddComponents，那AddReceiver的调用到底内部做的是什么事情呢？最终代码如下：
+
+* 可以看到GFCM里的成员变量TMap<FComponentRequestReceiverClassPath, TSet<UClass*>> ReceiverClassToComponentClassMap记录了ActorClass-ComponentClass集合的映射，代表一个类型的Actor可以在上面添加多个不同的Component实例。FComponentRequestReceiverClassPath其实就是一个TArray<FName>，从OuterPackage到自身类的名字字符串路径而已，用来唯一定位一个类。
+
+* 如果发现这个ActorClass已经在GFD的Action里被注册过(ReceiverClassToComponentClassMap里有值)，那说明Action的激活发生在SpawnActor之前，这个时候新生成的Actor身上就可以直接添加相对应的组件了，因此就可以CreateComponentOnInstance了。
+
+* 可以注意到AllReceivers的添加，用WITH_EDITOR包了起来，说明这个只在编辑器模式下发生，在Runtime下不发生。那有同学就问了，如果我是先SpawnActor，然后再激活GF，这个时候AddReceiver好像就没有起作用啊？你的疑问是正确的，确实在runtime模式下，其实这个时候AddReceiver是空的，并不会添加组件。这也正常，毕竟这个时候GF还不知道会不会被激活呢。大家可能最奇怪的是，这个时候AddReceiver为什么不做一点记录呢？这个问题我们等到讲解完Action里AddComponents Action激活的的逻辑后再对照着来看会更清楚一些。
+
+```CPP
+void UGameFrameworkComponentManager::AddReceiverInternal(AActor* Receiver)
+{
+#if WITH_EDITOR
+    AllReceivers.Add(Receiver); //编辑器模式下记录，发出警告
+#endif
+
+    for (UClass* Class = Receiver->GetClass(); Class && Class != AActor::StaticClass(); Class = Class->GetSuperClass())
+    {
+        FComponentRequestReceiverClassPath ReceiverClassPath(Class);
+        if (TSet<UClass*>* ComponentClasses = ReceiverClassToComponentClassMap.Find(ReceiverClassPath)) //如果已经注册过
+        {
+            for (UClass* ComponentClass : *ComponentClasses)
+            {
+                if (ComponentClass)
+                {
+                    CreateComponentOnInstance(Receiver, ComponentClass);
+                }
+            }
+        }
+        //...
+    }
+}
+```
+**AddComponentRequest的作用机制**
+
+根据前文的介绍，每个GFA在Activating的时候都会调用OnGameFeatureActivating。而对于UGameFeatureAction_AddComponents这个来说，其最终会调用到AddToWorld。
+
+```CPP
+void UGameFeatureAction_AddComponents::AddToWorld(const FWorldContext& WorldContext, FContextHandles& Handles)
+{
+    UWorld* World = WorldContext.World();
+    UGameInstance* GameInstance = WorldContext.OwningGameInstance;
+    if ((GameInstance != nullptr) && (World != nullptr) && World->IsGameWorld())
+    {
+        if (UGameFrameworkComponentManager* GFCM = UGameInstance::GetSubsystem<UGameFrameworkComponentManager>(GameInstance))
+        {
+            const ENetMode NetMode = World->GetNetMode();
+            const bool bIsServer = NetMode != NM_Client;
+            const bool bIsClient = NetMode != NM_DedicatedServer;
+            for (const FGameFeatureComponentEntry& Entry : ComponentList)
+            {
+                const bool bShouldAddRequest = (bIsServer && Entry.bServerComponent) || (bIsClient && Entry.bClientComponent);
+                if (bShouldAddRequest)
+                {
+                    if (!Entry.ActorClass.IsNull())
+                    {
+                        TSubclassOf<UActorComponent> ComponentClass = Entry.ComponentClass.LoadSynchronous();
+                        if (ComponentClass)
+                        {   //真正发生调用
+                            Handles.ComponentRequestHandles.Add(GFCM->AddComponentRequest(Entry.ActorClass, ComponentClass));
+                        }
+                        else if (!Entry.ComponentClass.IsNull())
+                        {
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+```
