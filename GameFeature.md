@@ -154,7 +154,7 @@ void UGameFeaturesSubsystem::LoadBuiltInGameFeaturePlugin(const TSharedRef<IPlug
 
 ![241f83747ab78d33f04116955a1af0a9_v2-75aae33e585f00dd6b0c101d285aa428_1440w](https://github.com/user-attachments/assets/4e9a47c2-e70f-445c-a3f2-85144ddc9654)
 
-### 加载解析GF.uplugin
+### 初始化流程梳理
 整个GF框架初始化的代码的逻辑梳理成图就是：
 
 ![4410bef2afc1ca6fa1ecab143e4f15a6_v2-96d6ed62d48871fe9f6d1cda3b297af4_1440w](https://github.com/user-attachments/assets/a1c8faf7-b47a-4455-8af2-7f6de40fc60c)
