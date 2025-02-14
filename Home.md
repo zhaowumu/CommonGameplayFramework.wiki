@@ -1,5 +1,6 @@
 # 目录
 * [ModularGameplayActors](ModularGameplayActors)
+* [AsyncMixin](AsyncMixin)
 * [CommonLoadingScreen](CommonLoadingScreen)
 * [AsyncMixin](AsyncMixin)
 
