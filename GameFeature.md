@@ -264,3 +264,217 @@ void UGameFeatureAction_AddComponents::AddToWorld(const FWorldContext& WorldCont
     }
 }
 ```
+
+在判断一番是否是游戏世界，是否服务器客户端之类的配置之后。最后真正发生发生的作用是
+
+`Handles.ComponentRequestHandles.Add(GFCM->AddComponentRequest(Entry.ActorClass, ComponentClass));`
+
+因此真正的逻辑就在里面：
+
+```CPP
+TSharedPtr<FComponentRequestHandle> UGameFrameworkComponentManager::AddComponentRequest(const TSoftClassPtr<AActor>& ReceiverClass, TSubclassOf<UActorComponent> ComponentClass)
+{
+    FComponentRequestReceiverClassPath ReceiverClassPath(ReceiverClass);
+    UClass* ComponentClassPtr = ComponentClass.Get();
+
+    FComponentRequest NewRequest;
+    NewRequest.ReceiverClassPath = ReceiverClassPath;
+    NewRequest.ComponentClass = ComponentClassPtr;
+    int32& RequestCount = RequestTrackingMap.FindOrAdd(NewRequest);
+    RequestCount++;
+
+    if (RequestCount == 1)  //第一次匹配这种组合
+    {
+        TSet<UClass*>& ComponentClasses = ReceiverClassToComponentClassMap.FindOrAdd(ReceiverClassPath);    //查找或注册类
+        ComponentClasses.Add(ComponentClassPtr);
+
+        if (UClass* ReceiverClassPtr = ReceiverClass.Get())
+        {
+            UGameInstance* LocalGameInstance = GetGameInstance();
+            if (ensure(LocalGameInstance))
+            {
+                UWorld* LocalWorld = LocalGameInstance->GetWorld();
+                if (ensure(LocalWorld))
+                {
+                    for (TActorIterator<AActor> ActorIt(LocalWorld, ReceiverClassPtr); ActorIt; ++ActorIt)  //遍历场景里所有该类型Actor
+                    {
+                        if (ActorIt->IsActorInitialized())  //已经调用过BeginPlay
+                        {
+#if WITH_EDITOR //只是在Editor模式下发出报错。
+                            ensureMsgf(AllReceivers.Contains(*ActorIt), TEXT("You may not add a component request for an actor class that does not call AddReceiver/RemoveReceiver in code! Class:%s"), *GetPathNameSafe(ReceiverClassPtr));
+#endif
+                            CreateComponentOnInstance(*ActorIt, ComponentClass); //依然会创建组件
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            // Actor class is not in memory, there will be no actor instances
+        }
+
+        return MakeShared<FComponentRequestHandle>(this, ReceiverClass, ComponentClass);
+    }
+
+    return nullptr;
+}
+```
+这一段代码其实有挺多细节点值得一说的：
+
+* RequestTrackingMap是TMap<FComponentRequest, int32>的类型，可以看到Key是ReceiverClassPath和ComponentClassPtr的组合，那为什么要用int32作为Value来计数呢？这是因为在不同的GF插件里有可能会出现重复的ActorClass-ComponentClass的组合，比如GF1和GF2里都注册了A1-C2的配置。那在卸载GF的时候，我们知道也只有把两个GF1和GF2统统都卸载之后，这个A1-C2的配置才失效，这个时候这个int32计数才=0。因此才需要有个计数来记录生效和失效的次数。
+* ReceiverClassToComponentClassMap会记录ActorClass-多个ComponentClass的组合，其会在上文的AddReceiver的时候被用来查询。
+* 同样会发现根据代码逻辑，ensureMsgf这个报错也只在WITH_EDITOR的时候才生效。在Runtime下，依然会不管不顾的根据GFA里的配置为相应ActorClass类型的所有Actor实例添加Component。因此这个时候我们明白，AddReceiver的调用准确的说不过是为了GF生效后为新Spawn的Actor添加一个依然能添加相应组件的机会。
+* 返回值为何是TSharedPtr<FComponentRequestHandle>？又为何要Add进Handles.ComponentRequestHandles？其实这个时候就涉及到一个逻辑，当GF失效卸载的时候，之前添加的那些Component应该怎么卸载掉？所以这个时候就采取了一个办法，UGameFeatureAction_AddComponents这个Action实例里（不止一个，不同的GF会生成不同的UGameFeatureAction_AddComponents实例）记录着由它创建出来的组件请求，当这个GF被卸载的时候，会触发UGameFeatureAction_AddComponents的析构，继而释放掉TArray<TSharedPtr<FComponentRequestHandle>> ComponentRequestHandles;，而这是个智能指针，只会在最后一个被释放的时候（其实就是最后一个相关的GF被卸载时候）,才会触发FComponentRequestHandle的析构，继而在GFCM里真正的移除掉这个ActorClass-ComponentClass的组合，然后在相应的Actor上删除Component实例。
+
+```CPP
+FComponentRequestHandle::~FComponentRequestHandle()
+{
+    UGameFrameworkComponentManager* LocalManager = OwningManager.Get();
+    if (LocalManager)
+    {
+        if (ComponentClass.Get())
+        {
+            LocalManager->RemoveComponentRequest(ReceiverClass, ComponentClass);
+        }
+        if (ExtensionHandle.IsValid())
+        {
+            LocalManager->RemoveExtensionHandler(ReceiverClass, ExtensionHandle);
+        }
+    }
+}
+```
+
+RemoveComponentRequest的逻辑我就不演示了。在这个时候我们可以来回聊之前的两个问题了：
+
+思考：为何AddReceiver在Runtime下不先记录Receiver的实例呢？
+
+反过来问，假如每次AddReceiver的时候都调用AllReceivers.Add(Receiver)，而RemoveReceiver的时候调用AllReceivers.Remove(Receiver)，会怎么样？一是直接可以想到的是在GF还没有生效的时候，这个时候每次添加和移除其实都是在消耗性能，因此在GF生效前的Actor应该至少工作地和原本的消耗一致！二是既然已经在GFA里配置了ActorClass，但是就假如忘记了AddReceiver会怎么样呢？要嘛忽略掉不添加组件，要嘛依然添加组件。前者运作起来会有点限制，假如想给一个现成的项目的Actor添加Component，原项目不做修改的话就达成不了了，这就限制了GF被动态加载的能力。因此尽管还是有点灰色漏洞（GF生效后新SpawnActor不会添加组件），但是也尽量在编辑器模式下给出警告了，至少可以部分工作。
+
+思考：为何要用FComponentRequestReceiverClassPath来Hash而不是直接从UClass*获得Hash?
+
+有些人可能会疑惑ReceiverClassToComponentClassMap为何不能是TMap<UClass*, TSet<UClass*>>? 其实这是因为在GF里配置UGameFeatureAction_AddComponents的时候，用的是弱引用。用TSoftClassPtr弱引用而不是UClass*这种强引用的原因是，这个时候这个GF插件只是配置一个规则，不应该强制引用别的插件模块里的ActorClass。想获得一个UClass*对象，就必须加载特定的模块才能获得这个指针。因此你看上面AddComponentRequest的两个参数都是TSoftClassPtr。对于TSoftClassPtr，其内部本质其实就是字符串路径，因此可以直接解析赋给FComponentRequestReceiverClassPath。那为何Component就可以是UClass*了呢？因为AddComponentRequest这个时候是GF生效的时候，其作用就是要添加相应的Component实例，这个时候当然就必须得加载了。ComponentClass.Get()的调用时机也刚刚好。当已经在ReceiverClassToComponentClassMap里添加完数据，真正要添加组件之前，还要先测试一下if (UClass* ReceiverClassPtr = ReceiverClass.Get())的返回值，这个时候如果Get的值是null的话，说明这个ActorClass还不在内存中，即是有可能这个ActorClass所在的Module还没有加载进来。那就现在不生效，等之后这个Module加载进来后，该ActorClass的BeginPlay调用继而调用AddReceiver之后，到那时就自然再添加组件。而GFA里配置的Component，一般不会定义在别的模块里（想想要真那样，那这个GF定义的规则保证性也太弱了），因此这里ComponentClass就直接是UClass*了。一个小小的点，这里确实有挺多的弯弯绕绕的设计纠结点，希望我的讲述不会让你更加的迷糊。
+
+```CPP
+USTRUCT()
+struct GAMEFEATURES_API FGameFeatureComponentEntry
+{
+    GENERATED_BODY()
+
+    // The base actor class to add a component to
+    UPROPERTY(EditAnywhere, Category="Components", meta=(AllowAbstract="True"))
+    TSoftClassPtr<AActor> ActorClass;   //弱引用
+
+    // The component class to add to the specified type of actor
+    UPROPERTY(EditAnywhere, Category="Components")
+    TSoftClassPtr<UActorComponent> ComponentClass;//弱引用
+
+    //...
+};  
+
+FComponentRequestReceiverClassPath(const TSoftClassPtr<AActor>& InSoftClassPtr) //解析路径
+{
+    TArray<FString> StringPath;
+    InSoftClassPtr.ToString().ParseIntoArray(StringPath, TEXT("."));
+    Path.Reserve(StringPath.Num());
+    for (const FString& StringPathElement : StringPath)
+    {
+        Path.Add(FName(*StringPathElement));
+    }
+}
+```
+
+### UGameFrameworkComponent
+
+在两大部分之后，再加一个挺重要的部分。ModularGamepla模块其实还帮我们预定义了一些很方便用到的组件。因为一般来说我们想在组件里写一些逻辑的话，常常就需要获得Owner Actor的引用，因此这些写好的组件其实就是帮你写好了一些GetGameMode之类的便利方法而已。但是也推荐我们自己想要定义的组件可以从这些继承。这里以UPawnComponent为例：
+
+```CPP
+UCLASS()
+class MODULARGAMEPLAY_API UPawnComponent : public UGameFrameworkComponent
+{
+    GENERATED_BODY()
+public:
+    UPawnComponent(const FObjectInitializer& ObjectInitializer);
+
+    template <class T>
+    T* GetPawn() const
+    {
+        return Cast<T>(GetOwner());
+    }
+
+    template <class T>
+    T* GetPawnChecked() const
+    {
+        return CastChecked<T>(GetOwner());
+    }
+
+    template <class T>
+    T* GetPlayerState() const
+    {
+        return GetPawnChecked<APawn>()->GetPlayerState<T>();
+    }
+
+    template <class T>
+    T* GetController() const
+    {
+        return GetPawnChecked<APawn>()->GetController<T>();
+    }
+};
+```
+
+我把注释和断言都删除了。代码看着简单，但确实挺便利的。否则我们自己创建的Component，想获取外部的Actor再进行一下类型的转换，总得麻烦再写一个胶水函数。这下省了一些事。
+
+#### 那如何定义Component？
+
+那AddComponent的Component部分，我们怎么定义哪些Component以便添加到Actor身上呢？一般来说，我们想要影响CoreGame的方式主要就是通过不同的Component，因此我们就得在游戏逻辑的各个部分定义不同功能的组件，例如UI，动画，输入绑定，GAS等。Component的BeginPlay和EndPlay也是逻辑的入口和出口，对应GF的Activating和Deactivating。我们可以在这里相应的进行一些逻辑。这里我示范了一个功能，做一个UI的组件，往屏幕上添加一个UMG，代码也是非常简单的。
+
+```CPP
+void UViewportWidgetComponent::BeginPlay()
+{
+    Super::BeginPlay();
+
+    Widget = CreateWidget(GetGameInstance<UGameInstance>(), WidgetClass);   //这个组件生效的时候创建UI
+    if (Widget)
+    {
+        Widget->AddToViewport(ZOrder);
+    }
+    ApplyInputMode(NewInputMode);
+}
+
+void UViewportWidgetComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    Super::EndPlay(EndPlayReason);
+
+    if (Widget)
+    {
+        Widget->RemoveFromParent();//这个组件失效的时候销毁UI
+        Widget = nullptr;
+    }
+
+    ApplyInputMode(RevertInputMode);
+}
+```
+
+Component里面一般会写的逻辑有一种是会把Owner的事件给注册进来，比如为Pawn添加输入绑定的组件，会在UActorComponent的OnRegister的时候，把OwnerPawn的Restarted和ControllerChanged事件注册进来监听，以便在合适时机重新应用输入绑定或移除。这里我是想向大家说明，这也是编写Component的一种常用的范式，提供给大家参考。
+
+```CPP
+void UPlayerControlsComponent::OnRegister()
+{
+    Super::OnRegister();
+
+    UWorld* World = GetWorld();
+    APawn* MyOwner = GetPawn<APawn>();
+
+    if (ensure(MyOwner) && World->IsGameWorld())
+    {
+        MyOwner->ReceiveRestartedDelegate.AddDynamic(this, &UPlayerControlsComponent::OnPawnRestarted);
+        MyOwner->ReceiveControllerChangedDelegate.AddDynamic(this, &UPlayerControlsComponent::OnControllerChanged);
+
+        // If our pawn has an input component we were added after restart
+        if (MyOwner->InputComponent)
+        {
+            OnPawnRestarted(MyOwner);
+        }
+    }
+}
+```
