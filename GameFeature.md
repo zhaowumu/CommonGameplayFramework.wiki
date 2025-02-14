@@ -23,7 +23,9 @@ Subsystem内部会创建一个Policy策略对象来负责决定哪些GF应该加
 ![c3bac1b8925c10dbe42aaa4bd9dacd69_v2-979c317740057482730d1e30869f6e92_1440w](https://github.com/user-attachments/assets/43336a11-a084-4acc-b552-fc2ad7c7e214)
 
 **配置GF加载策略**
-一般的应用场景是，根据自己游戏的需要灵活的定义额外的配置项，比如游戏版本、补丁修复、游戏活动、AB测试等。举个例子，假设2.0版本的游戏要禁用掉以前1.0版本搞活动时的一个GF插件，可以继承定义一个我们自己的Policy对象，然后在Init里的过滤器里实现自己的筛选逻辑，比如截图里就示例了根据uplugin里的MyGameVersion键来指定版本号，然后对比。这里要注意的是，要先在项目设置里配置上Additional Plugin Metadata Keys，才能把uplugin文件里的自定义键识别解析到PluginDetails.AdditionalMetadata里，才可以进行后续的判断。至于要添加什么键，就看各位自己的项目需要了。
+一般的应用场景是，根据自己游戏的需要灵活的定义额外的配置项，比如游戏版本、补丁修复、游戏活动、AB测试等。举个例子，假设2.0版本的游戏要禁用掉以前1.0版本搞活动时的一个GF插件，可以继承定义一个我们自己的Policy对象，然后在Init里的过滤器里实现自己的筛选逻辑，比如截图里就示例了根据uplugin里的MyGameVersion键来指定版本号，然后对比。
+
+这里要注意的是，要先在项目设置里配置上Additional Plugin Metadata Keys，才能把uplugin文件里的自定义键识别解析到PluginDetails.AdditionalMetadata里，才可以进行后续的判断。至于要添加什么键，就看各位自己的项目需要了。
 
 ![c25e3b62615039a5f4f19eca81aec7e0_v2-e280eb0da53a6fa99d78281ccf419b4c_1440w](https://github.com/user-attachments/assets/6dc8a6f9-2507-48d3-87ef-13a1f95b3597)
 
@@ -69,3 +71,94 @@ void UMyGameFeaturesProjectPolicies::InitGameFeatureManager()
 
 * GetPreloadAssetListForGameFeature，返回一个GF进入Loading要预先加载的资产列表，方便预载一些资产，比如数据配置表之类的。
 * IsPluginAllowed，可重载这个函数来进一步判断某个插件是否允许加载，可以做更细的判断。
+
+### GFS设置 - UGameFeaturesSubsystemSettings
+关于项目设置里GF的设置，是由UGameFeaturesSubsystemSettings对象来定义的。里面目前有两个键比较重要：
+
+* GameFeaturesManagerClassName，可以自定义Policy子类，上文已经讲述过了。
+* AdditionalPluginMetadataKeys，只有在这里面定义的配置项才会从uplugin里被解析。
+
+![597dcb3fd478aed3c86d59eecc9e5783_v2-07c29e6d01271e08d2da1d6368839d61_1440w](https://github.com/user-attachments/assets/8e211067-54dd-47b6-887d-cf0132e954c5)
+
+当然里面也有别的键可以自己配置，甚至可以自己扩展新的配置项。
+
+### GFD Asset Manager 配置
+在创建完Policy对象之后，Subsystem会开始在内部配置AssetManager来识别GFD对象。GameFeature强烈依赖AM来识别加载资产，因此AssetManager的配置里一定要添加GFD的主资产类型，此项一般来说在创建完GF后默认就已配置好。但如果你是手动迁移的GF插件到一个新项目，就要好好检查一下了。
+
+![image](https://github.com/user-attachments/assets/b822c922-6a3f-4be4-a0d7-cac5af343a15)
+
+只有配置了上述选项，才能在后续正确的加载该GFD资产：
+
+如果深究代码，体现该逻辑的地方就在于，但是也请注意LoadGameFeatureData是在后续GF的状态机Registered的时候加载，这个时候提前亮相只是说明跟之后的关联。而且只有通过Policy的Filters的GF插件，之后才有机会被尝试加载。
+
+### 加载解析GF.uplugin
+在上文的UDefaultGameFeaturesProjectPolicies::InitGameFeatureManager()最后一步是UGameFeaturesSubsystem::Get().LoadBuiltInGameFeaturePlugins(AdditionalFilter);，会遍历当前项目Plugins目录下所有插件，然后尝试加载其中的GF插件：
+```cpp
+void UGameFeaturesSubsystem::LoadBuiltInGameFeaturePlugins(FBuiltInPluginAdditionalFilters AdditionalFilter)
+{
+    TArray<TSharedRef<IPlugin>> EnabledPlugins = IPluginManager::Get().GetEnabledPlugins();
+    for (const TSharedRef<IPlugin>& Plugin : EnabledPlugins)//遍历所有插件
+    {
+        LoadBuiltInGameFeaturePlugin(Plugin, AdditionalFilter);
+    }
+}
+```
+而LoadBuiltInGameFeaturePlugin正是加载GF插件最关键的函数：
+```cpp
+void UGameFeaturesSubsystem::LoadBuiltInGameFeaturePlugin(const TSharedRef<IPlugin>& Plugin, FBuiltInPluginAdditionalFilters AdditionalFilter)
+{
+    const FString& PluginDescriptorFilename = Plugin->GetDescriptorFileName();
+    if (!PluginDescriptorFilename.IsEmpty() && FPaths::ConvertRelativePathToFull(PluginDescriptorFilename).StartsWith(GetDefault<UGameFeaturesSubsystemSettings>()->BuiltInGameFeaturePluginsFolder) && FPaths::FileExists(PluginDescriptorFilename))//写死了GF必须待在“GameFeatures”目录下
+    {
+        const FString PluginURL = TEXT("file:") + PluginDescriptorFilename;
+        if (GameSpecificPolicies->IsPluginAllowed(PluginURL))   //Policy是否允许该插件
+        {
+            FGameFeaturePluginDetails PluginDetails;
+            if (GetGameFeaturePluginDetails(PluginDescriptorFilename, PluginDetails))//读取json的uplugin文件信息
+            {
+                FBuiltInGameFeaturePluginBehaviorOptions BehaviorOptions;
+                bool bShouldProcess = AdditionalFilter(PluginDescriptorFilename, PluginDetails, BehaviorOptions);//进行过滤器判定
+                if (bShouldProcess)
+                {
+                    UGameFeaturePluginStateMachine* StateMachine = GetGameFeaturePluginStateMachine(PluginURL, true);//创建状态机
+                    const EBuiltInAutoState InitialAutoState = (BehaviorOptions.AutoStateOverride != EBuiltInAutoState::Invalid) ? BehaviorOptions.AutoStateOverride : PluginDetails.BuiltInAutoState;
+                    const EGameFeaturePluginState DestinationState = ConvertInitialFeatureStateToTargetState(InitialAutoState);
+
+                    if (StateMachine->GetCurrentState() >= DestinationState)
+                    {
+                        // If we're already at the destination or beyond, don't transition back
+                        LoadGameFeaturePluginComplete(StateMachine, MakeValue());
+                    }
+                    else
+                    {
+                        StateMachine->SetDestinationState(DestinationState, FGameFeatureStateTransitionComplete::CreateUObject(this, &ThisClass::LoadGameFeaturePluginComplete));//更新到目标的初始状态
+                    }
+
+                    if (!GameFeaturePluginNameToPathMap.Contains(Plugin->GetName()))
+                    {
+                        GameFeaturePluginNameToPathMap.Add(Plugin->GetName(), PluginURL);
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+在通过Policy的初步只根据文件名判定之后，就可以进行下一步的插件信息加载解析。只有解析了GF.uplugin之后，才有足够的键值信息来判断这个GF插件是否应该加载或者是禁用掉。GF插件的识别是从解析.uplugin文件开始的。我们可以手动编辑这个json文件来详细的描述GF插件。这里有几个键值得一说：
+* BuiltInInitialFeatureState，这个GF被识别后默认初始的状态，共有4种。如果你设为Active，就代表这个GF就是默认激活的。关于GF的状态我们稍后再详细说说。
+* AdditionalMetadata，这个刚才已经讲过了被Policy识别用的。
+* PluginDependencies，我们依然可以在GF插件里设置引用别的插件，别的插件可以是普通的插件，也可以是另外的GF插件。这些被依赖的插件会被递归的进行加载。这个递归加载的机制跟普通的插件机制也是一致的。
+* ExplicitlyLoaded=true，必须为true，因为GF插件是被显式加载的，不像其他插件可能会默认开启。
+* CanContainContent=true，必须为true，因为GF插件毕竟至少得有GFD资产。
+
+![241f83747ab78d33f04116955a1af0a9_v2-75aae33e585f00dd6b0c101d285aa428_1440w](https://github.com/user-attachments/assets/4e9a47c2-e70f-445c-a3f2-85144ddc9654)
+
+### 加载解析GF.uplugin
+整个GF框架初始化的代码的逻辑梳理成图就是：
+
+![4410bef2afc1ca6fa1ecab143e4f15a6_v2-96d6ed62d48871fe9f6d1cda3b297af4_1440w](https://github.com/user-attachments/assets/a1c8faf7-b47a-4455-8af2-7f6de40fc60c)
+
+**思考：为何Policy对象要有IsPluginAllowed和AdditionalFilter的两遍过滤？**
+
+这个问题比较简单，因为初始的IsPluginAllowed判定只是根据PluginURL即插件的uplugin文件路径来进行的判定，依据的信息只是简单的文件名。如果在此步就可以过滤掉想禁用的GF插件，就可以避免后续的GF.uplugin文件加载解析了，提高一点点性能。当然对于更加细致化的GF插件管理策略（如游戏版本、活动信息等），这些信息就只能存在uplugin的自定义键值对里了。就只能等到读取插件信息之后，才能进行AdditionalFilter的判断。
