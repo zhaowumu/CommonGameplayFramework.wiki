@@ -2,19 +2,6 @@
 通过提前设计模块化的功能来完成功能的动态扩展。拿我比较喜欢玩的一个系列：全面战争来说，每一作都会有一个叫做血腥包的DLC，如果你购买了血包，那么在战斗中你会看到满屏的血液特效和残肢断臂。
 ![d0156c9c319733b1ebcd26955d69cd8d_v2-0ba22f8dc0600fb93d091ae0e87b3b2e_1440w](https://github.com/user-attachments/assets/b5f6ae1a-e242-416c-87d6-e745809705e8)
 
-### GameFeature的4个状态
-State|说明
----|:--:
-Installed|插件在本地存储中（即在硬盘驱动器上），但他尚未注册、加载、激活（在Content中不显示）
-Registered|插件中的资产为已知，但尚未被加载，除了处于发现的原因之外（它尚未对游戏产生影响）
-Loaded|插件被加载到内存中，并在某些游戏系统中注册，但尚未激活，不影响Gameplay
-Active|插件已加载并完全激活，正在对游戏产生影响
-
-* GF激活的时候，会执行Action::OnGameFeatureActivating()；
-* GF取消激活的时候，执行Action:: OnGameFeatureDeactivating()。
-
-因此一个GFA典型的动作发生在OnGameFeatureActivating和OnGameFeatureDeactivating这两个回调上，正如BeginPlay和EndPlay相对于Actor的作用一样。
-
 ### GameFeatures 初始化
 ![51e80aa153e50f40aa8b13de688ea5e4_v2-4a6c6b8ec28320e9f28f89a3f2515763_1440w](https://github.com/user-attachments/assets/16831431-e41b-4a74-9c4b-050414da2aa4)
 
@@ -162,3 +149,17 @@ void UGameFeaturesSubsystem::LoadBuiltInGameFeaturePlugin(const TSharedRef<IPlug
 **思考：为何Policy对象要有IsPluginAllowed和AdditionalFilter的两遍过滤？**
 
 这个问题比较简单，因为初始的IsPluginAllowed判定只是根据PluginURL即插件的uplugin文件路径来进行的判定，依据的信息只是简单的文件名。如果在此步就可以过滤掉想禁用的GF插件，就可以避免后续的GF.uplugin文件加载解析了，提高一点点性能。当然对于更加细致化的GF插件管理策略（如游戏版本、活动信息等），这些信息就只能存在uplugin的自定义键值对里了。就只能等到读取插件信息之后，才能进行AdditionalFilter的判断。
+
+
+### GameFeature的4个状态
+State|说明
+---|:--:
+Installed|插件在本地存储中（即在硬盘驱动器上），但他尚未注册、加载、激活（在Content中不显示）
+Registered|插件中的资产为已知，但尚未被加载，除了处于发现的原因之外（它尚未对游戏产生影响）
+Loaded|插件被加载到内存中，并在某些游戏系统中注册，但尚未激活，不影响Gameplay
+Active|插件已加载并完全激活，正在对游戏产生影响
+
+* GF激活的时候，会执行Action::OnGameFeatureActivating()；
+* GF取消激活的时候，执行Action:: OnGameFeatureDeactivating()。
+
+因此一个GFA典型的动作发生在OnGameFeatureActivating和OnGameFeatureDeactivating这两个回调上，正如BeginPlay和EndPlay相对于Actor的作用一样。
