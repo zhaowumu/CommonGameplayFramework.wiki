@@ -9,3 +9,8 @@ Installed|插件在本地存储中（即在硬盘驱动器上），但他尚未�
 Registered|插件中的资产为已知，但尚未被加载，除了处于发现的原因之外（它尚未对游戏产生影响）
 Loaded|插件被加载到内存中，并在某些游戏系统中注册，但尚未激活，不影响Gameplay
 Active|插件已加载并完全激活，正在对游戏产生影响
+
+* GF激活的时候，会执行Action::OnGameFeatureActivating()；
+* GF取消激活的时候，执行Action:: OnGameFeatureDeactivating()。
+
+因此一个GFA典型的动作发生在OnGameFeatureActivating和OnGameFeatureDeactivating这两个回调上，正如BeginPlay和EndPlay相对于Actor的作用一样。
