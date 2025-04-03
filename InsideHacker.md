@@ -1,6 +1,6 @@
 * 示例 1：基础类型与引用/指针
 
-`cpp
+```cpp
 // TargetActor.h
 UCLASS()
 class ATargetActor : public AActor
@@ -29,4 +29,4 @@ void TestBasicAccess()
     // 验证是否成功
     check(Actor->GetRef() == FVector(0, 0, 0)); 
 }
-`
+```
