@@ -9,6 +9,7 @@
 * [GAS文档](https://github.com/tranek/GASDocumentation)
 * [《InsideUE5》GameFeatures架构（一）发展由来](https://zhuanlan.zhihu.com/p/467236675)
 * [《InsideUE5》GameFeatures架构（二）基础用法](https://zhuanlan.zhihu.com/p/470184973)
+* [GameFrameworkComponent](https://zhuanlan.zhihu.com/p/692606168)
 ##### 相关工程
 * [Chronicler Software Modular工程](https://github.com/chronicler-software)
 
