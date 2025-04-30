@@ -185,4 +185,30 @@ class UMyComponent : public UActorComponent, public FAsyncMixin { /* ... */ };
 
 以上示例均为典型用法，实际使用时可根据需要组合多次 `AsyncLoad`、`AsyncEvent`、`AsyncCondition` 等调用。借助 `StartAsyncLoading()` 统一启动加载，所有回调将按照注册顺序执行。如果需要重新加载或提前终止，请调用 `CancelAsyncLoading()`。通过这些接口，可以方便地在 UE5.3+ 的 Lyra 样板项目中管理异步资源加载逻辑。  
 
-**参考：** AsyncMixin 插件源码注释
+在 `AsyncMixin` 的 `AsyncLoad()` 中，如果传入的是一个**资源路径数组（例如 `TArray<FSoftObjectPath>`）**，**回调是在所有资源都加载完成后统一触发一次**，**而不是每个资源单独回调**。
+
+```cpp
+TArray<FSoftObjectPath> AssetsToLoad;
+AssetsToLoad.Add(TSoftObjectPtr<UTexture2D>(...));
+AssetsToLoad.Add(TSoftObjectPtr<UMaterial>(...));
+
+// 所有资源加载完成后执行一次
+AsyncLoad(AssetsToLoad, [this]() {
+    // 在这里你可以用原来的软指针.Get() 拿到资源
+    UE_LOG(LogTemp, Log, TEXT("全部资源加载完成"));
+});
+```
+
+如果你希望**每个资源各自有加载完成时的回调逻辑**，你需要**自己循环调用单个 `AsyncLoad`**：
+
+```cpp
+for (const FSoftObjectPath& Path : AssetsToLoad)
+{
+    AsyncLoad(Path, [this](UObject* LoadedAsset) {
+        // 每个资源加载完成时回调
+        UE_LOG(LogTemp, Log, TEXT("加载完成: %s"), *GetNameSafe(LoadedAsset));
+    });
+}
+```
+
+⚠️ 这种做法下多个 `AsyncLoad()` 会并发排队执行，但你仍然需要最后调用 `StartAsyncLoading()` 一次来启动。
